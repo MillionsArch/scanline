@@ -187,6 +187,182 @@
     return sku + " +" + delta;
   }
 
+
+  /* ------------------------------------------------------------------- csv */
+
+  function parseCsv(text) {
+    var src = String(text == null ? "" : text).replace(/^\uFEFF/, "");
+    var rows = [], row = [], field = "", quoted = false, i = 0;
+
+    while (i < src.length) {
+      var ch = src.charAt(i);
+      if (quoted) {
+        if (ch === '"') {
+          if (src.charAt(i + 1) === '"') { field += '"'; i += 2; continue; }
+          quoted = false; i++; continue;
+        }
+        field += ch; i++; continue;
+      }
+      if (ch === '"') { quoted = true; i++; continue; }
+      if (ch === ",") { row.push(field); field = ""; i++; continue; }
+      if (ch === "\n") { row.push(field); rows.push(row); row = []; field = ""; i++; continue; }
+      if (ch === "\r") { i++; continue; }
+      field += ch; i++;
+    }
+    row.push(field);
+    rows.push(row);
+
+    rows = rows.filter(function (r) {
+      return r.some(function (c) { return String(c).trim() !== ""; });
+    });
+    if (!rows.length) return { headers: [], rows: [] };
+
+    var headers = rows[0].map(function (h) { return String(h).trim(); });
+    var out = rows.slice(1).map(function (r) {
+      var o = {};
+      headers.forEach(function (h, idx) { o[h] = r[idx] == null ? "" : String(r[idx]).trim(); });
+      return o;
+    });
+    return { headers: headers, rows: out };
+  }
+
+  function csvCell(v) {
+    var s = v == null ? "" : String(v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function toCsv(headers, rows) {
+    var lines = [headers.map(csvCell).join(",")];
+    (rows || []).forEach(function (r) {
+      lines.push(headers.map(function (h) { return csvCell(r[h]); }).join(","));
+    });
+    return lines.join("\r\n") + "\r\n";
+  }
+
+  var COUNT_COLUMNS = {
+    sku: [/^supplier\s*sku$/i, /^sku$/i, /^item\s*(code|number|no\.?)?$/i, /^code$/i, /^barcode$/i, /^upc$/i],
+    quantity: [/^qty$/i, /^quantity$/i, /^count(ed)?$/i, /^received$/i, /^units$/i],
+    cost: [/^unit\s*cost$/i, /^cost$/i, /^buy\s*price$/i],
+    retail: [/^retail$/i, /^price$/i, /^msrp$/i, /^sell\s*price$/i]
+  };
+
+  function findColumn(headers, patterns) {
+    for (var p = 0; p < patterns.length; p++) {
+      for (var h = 0; h < headers.length; h++) {
+        if (patterns[p].test(headers[h])) return headers[h];
+      }
+    }
+    return null;
+  }
+
+  /* Reads a count sheet — SKU plus quantity, optionally cost and retail — and
+     matches it to the lines of the open purchase order. */
+  function mapCounts(lines, parsed) {
+    var headers = (parsed && parsed.headers) || [];
+    var rows = (parsed && parsed.rows) || [];
+    var skuCol = findColumn(headers, COUNT_COLUMNS.sku);
+    var qtyCol = findColumn(headers, COUNT_COLUMNS.quantity);
+    if (!skuCol || !qtyCol) {
+      return { ok: false, error: "The file needs a SKU column and a quantity column.", updates: [], unmatched: [] };
+    }
+    var costCol = findColumn(headers, COUNT_COLUMNS.cost);
+    var retailCol = findColumn(headers, COUNT_COLUMNS.retail);
+
+    var bySku = {}, byBarcode = {};
+    (lines || []).forEach(function (l) {
+      if (l.sku) bySku[String(l.sku).trim().toUpperCase()] = l;
+      if (l.barcode) byBarcode[String(l.barcode).trim()] = l;
+    });
+
+    var merged = {}, order = [], unmatched = [];
+
+    rows.forEach(function (r) {
+      var raw = String(r[skuCol] || "").trim();
+      if (!raw) return;
+      var qtyRaw = String(r[qtyCol] || "").replace(/[^0-9.\-]/g, "");
+      if (qtyRaw === "" || qtyRaw === "-") return;
+      var qty = clampInt(qtyRaw, 0, 9999);
+      var line = bySku[raw.toUpperCase()] || byBarcode[raw];
+      if (!line) { unmatched.push({ sku: raw, quantity: qty }); return; }
+
+      var key = line.id;
+      if (!merged[key]) {
+        merged[key] = { id: line.id, sku: line.sku, quantity: 0, cost: null, retail: null };
+        order.push(key);
+      }
+      merged[key].quantity += qty;
+      if (costCol && r[costCol] !== "") {
+        var c = parseFloat(String(r[costCol]).replace(/[^0-9.\-]/g, ""));
+        if (!isNaN(c) && c >= 0) merged[key].cost = round2(c);
+      }
+      if (retailCol && r[retailCol] !== "") {
+        var p = parseFloat(String(r[retailCol]).replace(/[^0-9.\-]/g, ""));
+        if (!isNaN(p) && p >= 0) merged[key].retail = round2(p);
+      }
+    });
+
+    var updates = order.map(function (k) { return merged[k]; });
+    return {
+      ok: true,
+      skuColumn: skuCol,
+      quantityColumn: qtyCol,
+      costColumn: costCol,
+      retailColumn: retailCol,
+      updates: updates,
+      unmatched: unmatched,
+      units: updates.reduce(function (a, u) { return a + u.quantity; }, 0)
+    };
+  }
+
+  /* One row per received line, the shape a spreadsheet or Power BI model wants. */
+  var RECEIPT_COLUMNS = [
+    "posted_at", "po", "supplier", "location", "mode", "sku", "product", "variant",
+    "quantity", "unit_cost", "unit_retail", "margin_pct", "cost_total", "retail_total"
+  ];
+
+  function receiptRows(receipts) {
+    var rows = [];
+    (receipts || []).forEach(function (r) {
+      (r.lines || []).forEach(function (l) {
+        var m = margin(l.cost, l.retail);
+        rows.push({
+          posted_at: r.postedAt || "",
+          po: r.po || "",
+          supplier: r.supplier || "",
+          location: r.location || "",
+          mode: r.mode || "",
+          sku: l.sku || "",
+          product: l.title || "",
+          variant: l.variant || "",
+          quantity: Number(l.quantity) || 0,
+          unit_cost: round2(l.cost),
+          unit_retail: round2(l.retail),
+          margin_pct: m == null ? "" : round2(m),
+          cost_total: round2((Number(l.quantity) || 0) * (Number(l.cost) || 0)),
+          retail_total: round2((Number(l.quantity) || 0) * (Number(l.retail) || 0))
+        });
+      });
+    });
+    return rows;
+  }
+
+  function costBySku(receipts) {
+    var acc = {};
+    (receipts || []).forEach(function (r) {
+      (r.lines || []).forEach(function (l) {
+        var sku = String(l.sku || "").toUpperCase();
+        if (!sku) return;
+        if (!acc[sku]) acc[sku] = { sku: l.sku, quantity: 0, value: 0 };
+        acc[sku].quantity += Number(l.quantity) || 0;
+        acc[sku].value += (Number(l.quantity) || 0) * (Number(l.cost) || 0);
+      });
+    });
+    return Object.keys(acc).map(function (k) {
+      var a = acc[k];
+      return { sku: a.sku, quantity: a.quantity, averageCost: a.quantity > 0 ? round2(a.value / a.quantity) : 0 };
+    });
+  }
+
   return {
     money: money,
     round2: round2,
@@ -210,6 +386,13 @@
     postPreview: postPreview,
     clampInt: clampInt,
     clampMoney: clampMoney,
-    summariseLogEntry: summariseLogEntry
+    summariseLogEntry: summariseLogEntry,
+    parseCsv: parseCsv,
+    toCsv: toCsv,
+    mapCounts: mapCounts,
+    findColumn: findColumn,
+    receiptRows: receiptRows,
+    costBySku: costBySku,
+    RECEIPT_COLUMNS: RECEIPT_COLUMNS
   };
 });

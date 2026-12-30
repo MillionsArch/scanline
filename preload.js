@@ -2,7 +2,7 @@
 
 const { contextBridge, ipcRenderer } = require("electron");
 
-const UI_CHANNELS = ["ui:settings", "ui:checkUpdates", "ui:tutorial", "ui:help", "docs:goto"];
+const UI_CHANNELS = ["ui:settings", "ui:checkUpdates", "ui:tutorial", "ui:help", "ui:import", "ui:export", "ui:exportPo", "docs:goto"];
 
 contextBridge.exposeInMainWorld("scanline", {
   settings: {
@@ -13,6 +13,17 @@ contextBridge.exposeInMainWorld("scanline", {
     test: () => ipcRenderer.invoke("shopify:test"),
     fetchPurchaseOrders: () => ipcRenderer.invoke("shopify:fetchPurchaseOrders"),
     postReceipt: (payload) => ipcRenderer.invoke("shopify:postReceipt", payload)
+  },
+  ledger: {
+    append: (receipt) => ipcRenderer.invoke("ledger:append", receipt),
+    summary: () => ipcRenderer.invoke("ledger:summary"),
+    exportCsv: () => ipcRenderer.invoke("ledger:export"),
+    exportPowerBi: () => ipcRenderer.invoke("ledger:exportPowerBi"),
+    reveal: () => ipcRenderer.invoke("ledger:reveal")
+  },
+  files: {
+    importCsv: () => ipcRenderer.invoke("csv:import"),
+    saveCsv: (payload) => ipcRenderer.invoke("csv:save", payload)
   },
   updates: {
     check: (opts) => ipcRenderer.invoke("updates:check", opts),

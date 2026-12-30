@@ -109,6 +109,7 @@ async function runTests(win, app) {
     check("documentation window exists", docs.length > 4000, docs.length + " bytes");
     check("docs cover connecting a store", /Admin API access token/.test(docs));
     check("docs cover updates", /GitHub/i.test(docs));
+    check("docs cover CSV, SQLite and Power BI", /Ctrl \+ I/.test(docs) && /SQLite/.test(docs) && /Power BI/.test(docs));
 
     const updater = require(path.join(__dirname, "..", "updater.js"));
     const bad = await updater.check("your-org/scanline", "0.9.0", true);
@@ -171,6 +172,96 @@ async function runTests(win, app) {
     await sleep(350);
     const demoBanner = await run(`document.getElementById("bannerText").textContent`);
     check("demo posting is labelled as demo", /Demo receipt posted/.test(demoBanner) && !/written to Shopify/.test(demoBanner), demoBanner);
+
+    // ---- 0.9.1: SQLite ledger, CSV counts, margin floor, column chooser ----
+    await run(`document.getElementById("successClose").click(); window.Terminal.loadPo(1042);`);
+    await sleep(300);
+
+    const ledgerBefore = await run(`window.scanline.ledger.summary().then((r) => (r.ok ? r.summary.totals.receipts : -1))`);
+    check("SQLite ledger answers the summary call", typeof ledgerBefore === "number" && ledgerBefore >= 2, ledgerBefore);
+
+    const csv = "SKU,Quantity,Unit Cost\nNV-1007,4,8.10\nZZ-9999,2,1.00\nNV-1015,3,9.25\n";
+    const imported = await run(`window.Terminal.importCsvText(${JSON.stringify(csv)})`);
+    check("CSV import sets counts on matching lines", imported && imported.ok && imported.applied === 2 && imported.units === 7,
+      JSON.stringify(imported));
+    check("CSV import reports SKUs that are not on the PO",
+      imported && imported.unmatched && imported.unmatched.length === 1 && imported.unmatched[0].sku === "ZZ-9999",
+      JSON.stringify(imported && imported.unmatched));
+    check("CSV import updates the receiving table",
+      (await run(`document.querySelectorAll('#rows input[data-f="received"]')[3].value`)) === "4",
+      await run(`document.querySelectorAll('#rows input[data-f="received"]')[3].value`));
+    check("CSV import applies supplier costs",
+      (await run(`document.querySelectorAll('#rows input[data-f="cost"]')[3].value`)) === "8.10",
+      await run(`document.querySelectorAll('#rows input[data-f="cost"]')[3].value`));
+
+    await key("z", { ctrlKey: true });
+    await sleep(180);
+    check("Ctrl+Z undoes an entire CSV import",
+      (await run(`document.querySelectorAll('#rows input[data-f="received"]')[3].value`)) === "0",
+      await run(`document.querySelectorAll('#rows input[data-f="received"]')[3].value`));
+
+    const poExport = await run(`window.Terminal.poRows()`);
+    check("purchase-order export has one row per line and a margin column",
+      poExport && poExport.rows.length === 12 && poExport.columns.indexOf("margin_pct") >= 0,
+      poExport && poExport.rows.length);
+
+    await run(`window.Terminal.receiveAll(); window.Terminal.openPost();`);
+    await sleep(220);
+    await run(`document.getElementById("postConfirm").click()`);
+    await sleep(550);
+    const ledgerAfter = await run(`window.scanline.ledger.summary().then((r) => (r.ok ? r.summary.totals.receipts : -1))`);
+    check("posting a receipt writes it to the SQLite ledger", ledgerAfter === ledgerBefore + 1,
+      ledgerBefore + " -> " + ledgerAfter);
+    const stored = await run(`window.scanline.ledger.summary().then((r) => (r.ok ? r.summary.recent[0] : null))`);
+    check("ledger row keeps the PO, supplier and unit count",
+      stored && String(stored.po) === "1042" && stored.units === 311, JSON.stringify(stored && { po: stored.po, units: stored.units }));
+
+    const pbi = await run(`window.scanline.ledger.exportPowerBi()`);
+    const pbiText = pbi && pbi.ok ? fs.readFileSync(pbi.path, "utf8") : "";
+    check("Power BI export writes a flat CSV",
+      pbi && pbi.ok && pbi.rows > 0 && pbiText.split("\n")[0].replace("\r", "") === "posted_at,po,supplier,location,mode,sku,product,variant,quantity,unit_cost,unit_retail,margin_pct,cost_total,retail_total",
+      pbi && pbi.path);
+    check("Power BI export has one row per received line",
+      pbi && pbiText.trim().split("\n").length === pbi.rows + 1,
+      pbi && pbiText.trim().split("\n").length);
+
+    await run(`document.getElementById("successClose").click(); window.Terminal.loadPo(1042);
+      window.__scanlineMarginFloor = 60; document.getElementById("setFloor").value = "60";
+      (function () {
+        var l = window.Terminal.getLines()[3];
+        l.baseline = Math.max(0, l.ordered - 3);
+        l.received = l.ordered - 2;
+        l.cost = 62; l.retail = 70;
+        window.Terminal.openPost();
+      })();`);
+    await sleep(250);
+    check("margin floor flags lines under the threshold", (await run(`window.Terminal.marginFloorWarnings().length`)) === 1,
+      await run(`window.Terminal.marginFloorWarnings().length`));
+    check("post review warns about the margin floor",
+      (await run(`document.getElementById("postWarn").style.display`)) === "flex" &&
+        /margin floor/i.test(await run(`document.getElementById("postWarn").textContent`)),
+      await run(`document.getElementById("postWarn").textContent`));
+    await key("Escape");
+    await sleep(140);
+    await run(`window.Terminal.loadPo(1042)`);
+    await sleep(200);
+
+    const headerAll = await run(`Array.from(document.querySelectorAll("#headRow th")).map((th) => th.textContent.trim())`);
+    check("every column is visible by default", headerAll.length === 10 && headerAll.indexOf("Cost") >= 0, headerAll.join(","));
+    await run(`window.Terminal.setColumns(["sku","ordered","received","onhand","margin","channels"])`);
+    const headerSome = await run(`Array.from(document.querySelectorAll("#headRow th")).map((th) => th.textContent.trim())`);
+    check("hidden columns leave the table", headerSome.length === 8 && headerSome.indexOf("Cost") < 0 && headerSome.indexOf("Retail") < 0,
+      headerSome.join(","));
+    check("hidden columns stop rendering their inputs",
+      (await run(`document.querySelectorAll('#rows input[data-f="cost"]').length`)) === 0);
+    check("the receiving column cannot be hidden", (await run(`document.querySelectorAll('#rows input[data-f="received"]').length`)) === 12);
+
+    const persisted = await run(`window.scanline.settings.save({ columns: ["sku","ordered","received"] }).then(() => window.scanline.settings.get().then((s) => s.columns))`);
+    check("column choice persists in settings", Array.isArray(persisted) && persisted.length === 3 && persisted[0] === "sku",
+      JSON.stringify(persisted));
+    await run(`window.scanline.settings.save({ columns: window.Terminal.allColumns, marginFloor: 30 });
+      window.Terminal.setColumns(window.Terminal.allColumns); window.__scanlineMarginFloor = 30;`);
+    check("columns can be restored", (await run(`document.querySelectorAll("#headRow th").length`)) === 10);
   } catch (err) {
     check("harness completed without throwing", false, err && err.message);
   }

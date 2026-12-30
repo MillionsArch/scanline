@@ -24,7 +24,7 @@ jobs:
         run: npm ci
 
       - name: Package the app
-        run: npx electron-packager . Scanline --platform=win32 --arch=x64 --out=release --overwrite --icon=build/icon.ico --prune=true --asar=false
+        run: npx electron-packager . Scanline --platform=win32 --arch=x64 --out=release --overwrite --icon=build/icon.ico --prune=true --no-asar --ignore="^/(release|shots|tests|STATUS.*|.*\.zip$)"
 
       - name: Install NSIS
         run: choco install nsis --no-progress -y

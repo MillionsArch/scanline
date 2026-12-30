@@ -57,24 +57,9 @@
   <main class="body">
     <div class="tablewrap">
       <table>
-        <colgroup>
-          <col style="width:26px"><col style="width:104px"><col><col style="width:68px">
-          <col style="width:100px"><col style="width:68px"><col style="width:94px"><col style="width:94px">
-          <col style="width:76px"><col style="width:104px">
-        </colgroup>
+        <colgroup id="cols"></colgroup>
         <thead>
-          <tr>
-            <th scope="col"><span class="sr-only">Status</span></th>
-            <th scope="col">Supplier SKU</th>
-            <th scope="col">Product</th>
-            <th scope="col" class="num">Ordered</th>
-            <th scope="col" class="num">Received</th>
-            <th scope="col" class="num c-ref">On hand</th>
-            <th scope="col" class="num">Cost</th>
-            <th scope="col" class="num">Retail</th>
-            <th scope="col" class="num">Margin</th>
-            <th scope="col">Channels</th>
-          </tr>
+          <tr id="headRow"></tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
@@ -197,8 +182,36 @@
 
     <div class="divider"></div>
 
+    <section class="set-block">
+      <h4>Columns</h4>
+      <p class="sub">Choose what the receiving table shows. Product and Received always stay visible.</p>
+      <div class="checks" id="columnChecks"></div>
+    </section>
+
+    <label class="field">
+      <span>Margin floor</span>
+      <input id="setFloor" type="number" min="0" max="95" step="1" inputmode="numeric">
+      <em>Lines received below this margin are flagged red before you post.</em>
+    </label>
+
+    <div class="divider"></div>
+
+    <section class="set-block">
+      <h4>Data</h4>
+      <p class="sub" id="ledgerSummary">No receipts stored yet.</p>
+      <div class="row-actions" style="justify-content:flex-start">
+        <button class="btn-ghost" id="exportReceipts" type="button">Export receipts (CSV)</button>
+        <button class="btn-ghost" id="exportPowerBi" type="button">Export for Power BI</button>
+        <button class="btn-ghost" id="importCounts" type="button">Import counts (CSV)</button>
+        <button class="btn-ghost" id="openData" type="button">Open data folder</button>
+      </div>
+      <div id="dataStatus" class="update-status"></div>
+    </section>
+
+    <div class="divider"></div>
+
     <div class="about-row">
-      <span>Scanline <b id="appVersion">0.9.0</b></span>
+      <span>Scanline <b id="appVersion">0.9.1</b></span>
       <button class="btn-ghost" id="checkUpdates">Check for updates</button>
     </div>
     <div id="updateStatus" class="update-status"></div>

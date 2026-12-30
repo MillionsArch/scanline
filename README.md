@@ -21,18 +21,20 @@ Shopify's GraphQL Admin API added read-only purchase orders in version 2026-10 (
 | `renderer/index.html` | The receiving window |
 | `renderer/terminal.js` | Scan handling, row editing, undo, posting |
 | `renderer/core.js` | Pure calculation and formatting logic (shared with the web prototype) |
-| `renderer/shell.js` | Tutorial engine, settings, help panel, update bar |
+| `store.js` | SQLite receipt ledger (`node:sqlite`): schema, append, summary, export rows |
+| `renderer/shell.js` | Tutorial engine, settings, columns, CSV actions, help panel, update bar |
 | `renderer/docs.html` | In-app documentation window |
 | `build/installer.nsi` | NSIS installer: desktop and Start Menu shortcuts, uninstall entry |
 | `build/icon.ico` | App and installer icon, generated from the company mark |
 | `.github/workflows/release.yml` | Tag-triggered Windows build and GitHub release |
-| `tests/desktop.test.js` | 43 end-to-end UI tests run inside the real app |
+| `tests/desktop.test.js` | 60 end-to-end UI tests run inside the real app |
+| `tests/store.test.js` | 10 SQLite ledger tests |
 
-The web prototype that preceded the desktop app lives in `../scanline/`: a single-file HTML build with 76 unit tests and 33 DOM tests.
+The web prototype that preceded the desktop app lives in `../scanline/`: a single-file HTML build with 101 unit tests and 33 DOM tests.
 
 ## Install (end user)
 
-Run `Scanline-Setup-0.9.0.exe`. It installs to `C:\Program Files\Scanline`, creates a desktop shortcut and a Start Menu entry, and registers an uninstaller in Apps & features. Windows SmartScreen will warn about an unknown publisher until the installer is code-signed.
+Run `Scanline-Setup-0.9.1.exe`. It installs to `C:\Program Files\Scanline`, creates a desktop shortcut and a Start Menu entry, and registers an uninstaller in Apps & features. Windows SmartScreen will warn about an unknown publisher until the installer is code-signed.
 
 The app opens in demo mode with a twelve-line purchase order so the workflow can be tried without a store. Connecting a real store is covered in `docs/USER-GUIDE.md`.
 
@@ -49,11 +51,12 @@ The renderer can also be opened directly in a browser (`renderer/index.html`) fo
 ## Test
 
 ```bash
-npm test                              # 43 desktop UI tests (headless Chromium via xvfb on Linux)
+npm test                              # 60 desktop UI tests (headless Chromium via xvfb on Linux)
+node --test tests/store.test.js       # 10 SQLite ledger tests
 xvfb-run -a npx electron . --smoke    # boot the app and capture /tmp/scanline-smoke.png
 ```
 
-`npm test` runs the real renderer with the real preload bridge and the real IPC handlers. It covers row rendering, scan increment and rejection, undo, the post review dialog, tutorial navigation and spotlighting, help panel, settings round-trip, token isolation, documentation presence, the update channel and the complete write-back path including a failed post and a retry.
+`npm test` runs the real renderer with the real preload bridge and the real IPC handlers. It covers row rendering, scan increment and rejection, undo, the post review dialog, tutorial navigation and spotlighting, help panel, settings round-trip, token isolation, documentation presence, the update channel and the complete write-back path including a failed post and a retry. It also covers the 0.9.1 data features: ledger writes through IPC, CSV count import with unmatched reporting and bulk undo, purchase-order export shape, margin-floor flagging and the column chooser.
 
 On Windows, run `npm test` without `xvfb-run`. The suite writes `/tmp/desktop-results.json`; on Windows that path resolves under the current drive, so adjust the constant at the bottom of `tests/desktop.test.js` if you need the file.
 
@@ -61,9 +64,9 @@ On Windows, run `npm test` without `xvfb-run`. The suite writes `/tmp/desktop-re
 
 ```bash
 npx electron-packager . Scanline --platform=win32 --arch=x64 --out=release \
-  --overwrite --icon=build/icon.ico --app-version=0.9.0 --prune=true
+  --overwrite --icon=build/icon.ico --app-version=0.9.1 --prune=true
 
-makensis build/installer.nsi     # writes release/Scanline-Setup-0.9.0.exe
+makensis build/installer.nsi     # writes release/Scanline-Setup-0.9.1.exe
 ```
 
 The installer is about 109 MB because it carries the Electron runtime. `makensis` is available on Linux (`apt install nsis`) and Windows (`choco install nsis`).
@@ -77,6 +80,18 @@ The installer is about 109 MB because it carries the Electron runtime. `makensis
 The workflow builds the installer on `windows-latest`, attaches it to the release and publishes. Installed copies check `https://api.github.com/repos/<REPO>/releases/latest` on launch and from Settings, offer the download with a progress percentage, then run the installer. Settings and the local ledger live in the user profile, so an upgrade does not touch them.
 
 Until `REPO` is set to a real repository, update checks report "Update channel is not configured in this build" and nothing else happens.
+
+## Data features
+
+**SQLite ledger.** Posted receipts are stored in `%APPDATA%\Scanline\scanline.db` (WAL, foreign keys). `receipts` holds one row per delivery; `receipt_lines` holds one row per SKU with the cost, retail and margin at receipt time. It is opened with `node:sqlite`, built into Electron's Node, so there is no native module, no rebuild step and no external database. Settings and the ledger sit outside the install directory, so upgrades leave them alone.
+
+**CSV in.** **Ctrl + I** imports a count sheet. `parseCsv` handles quotes, embedded commas and newlines, semicolons and tabs; `mapCounts` matches header aliases (`SKU`, `Supplier SKU`, `Item Code`, `Barcode`, `UPC`; `Qty`, `Quantity`, `Count`, `Received`, `Units`), sums duplicate SKUs, sets absolute quantities, applies optional cost and retail columns, and returns the unmatched SKUs. The import is one undo entry.
+
+**CSV out.** **Ctrl + E** writes a dated `scanline-receipts-YYYY-MM-DD.csv` in `exports/` with one row per received line and fourteen columns (`posted_at`, `po`, `supplier`, `location`, `mode`, `sku`, `product`, `variant`, `quantity`, `unit_cost`, `unit_retail`, `margin_pct`, `cost_total`, `retail_total`). **Settings → Export for Power BI** writes the same rows to a stable file name. `File → Export this purchase order` writes the open order whether or not it has been received.
+
+**Power BI.** Desktop reads either the CSV (`Get data → Text/CSV`) or the SQLite file through an ODBC driver. Scheduled refresh needs the file in OneDrive or SharePoint with a gateway, or a database the service can reach; Scanline has no cloud connector and sends nothing to a server.
+
+**Columns and margin floor.** Settings stores `columns` and `marginFloor`. The table head, colgroup and cells are generated from the visible set, so hiding a column re-flows the table; product and received are fixed. Lines below the floor are banded red and named in the post review.
 
 ## Security model
 

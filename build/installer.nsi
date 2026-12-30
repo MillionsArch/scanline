@@ -5,7 +5,7 @@ Unicode true
 !include "FileFunc.nsh"
 
 !define APPNAME "Scanline"
-!define VERSION "0.9.0"
+!define VERSION "0.9.1"
 !define PUBLISHER "Anuevay Incorporated"
 !define EXE "Scanline.exe"
 !define APPID "Scanline"
@@ -19,7 +19,7 @@ RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 SetCompressorDictSize 32
 
-VIProductVersion "0.9.0.0"
+VIProductVersion "0.9.1.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "CompanyName" "${PUBLISHER}"
 VIAddVersionKey "FileDescription" "Scanline — receiving terminal for Shopify"

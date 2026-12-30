@@ -61,6 +61,7 @@
     <a href="#pricing">Cost, price and margin</a>
     <a href="#partial">Partial and over receipts</a>
     <a href="#posting">What posting writes</a>
+    <a href="#data">Count sheets, exports and Power BI</a>
     <a href="#keys">Keyboard shortcuts</a>
     <div class="group">Care and feeding</div>
     <a href="#trouble">Troubleshooting</a>
@@ -111,7 +112,8 @@
 
     <h2 id="pricing">Cost, price and margin</h2>
     <p>Margin is <code>(retail − cost) ÷ retail</code>. Green is 50% or better, amber is 30–49%, red is below 30%. Editing either field recalculates on the row, so you can reprice a slow line before it reaches the shelf.</p>
-    <div class="warn">Shopify stores a single cost per variant. Scanline keeps a weighted average across deliveries in its own receipt ledger, so margin reporting does not jump when one delivery lands at a different price.</div>
+    <div class="warn">Shopify stores a single cost per variant — the last price paid. Scanline keeps a dated row for every delivery in its own receipt ledger, so you can still see what a unit cost on the day it arrived after the supplier changes price again.</div>
+    <p>Set a <b>margin floor</b> in Settings and any received line below it is banded red; the post review names those lines before anything is written. It is a warning, not a block.</p>
 
     <h2 id="partial">Partial and over receipts</h2>
     <p>If twenty-four of sixty arrive, the line shows <b>24 / 60</b> and stays open. Posting writes the twenty-four; the remaining thirty-six stay outstanding on the purchase order.</p>
@@ -122,9 +124,22 @@
       <tr><td>Quantities</td><td><code>inventoryAdjustQuantities</code> — a <code>received</code> adjustment per line at the chosen location.</td></tr>
       <tr><td>Cost</td><td><code>productVariantsBulkUpdate</code> — the variant's inventory item cost, when it changed.</td></tr>
       <tr><td>Retail</td><td><code>productVariantsBulkUpdate</code> — the variant price, when it changed.</td></tr>
-      <tr><td>Ledger</td><td>A dated receipt in Scanline's local ledger, used for weighted average cost.</td></tr>
+      <tr><td>Ledger</td><td>A dated receipt in Scanline's local SQLite ledger, with the cost, retail and margin on the day of receipt.</td></tr>
     </table>
     <p>Purchase orders themselves are read-only in the Shopify API (version 2026-10), so Scanline never edits the order — it records what actually arrived and adjusts the catalogue to match.</p>
+
+    <h2 id="data">Count sheets, exports and Power BI</h2>
+    <p>Receiving does not always happen at a scanner. A supplier may send a count sheet, or a clerk may count on paper and type the numbers into Excel. <b>Ctrl + I</b> imports a CSV and sets the counts on the open order.</p>
+    <ul>
+      <li>Header names are matched loosely: <code>SKU</code>, <code>Supplier SKU</code>, <code>Item Code</code>, <code>Code</code>, <code>Barcode</code> or <code>UPC</code> for the item; <code>Qty</code>, <code>Quantity</code>, <code>Count</code>, <code>Received</code> or <code>Units</code> for the number.</li>
+      <li>Optional <code>Cost</code> / <code>Unit Cost</code> / <code>Buy Price</code> and <code>Retail</code> / <code>Price</code> / <code>MSRP</code> / <code>Sell Price</code> columns update those fields.</li>
+      <li>Commas, semicolons and tabs are accepted; quoted fields and embedded newlines are handled.</li>
+      <li>Quantities are absolute. Duplicate SKUs are summed. SKUs that are not on the order are reported and left alone.</li>
+      <li>The whole import is one undo step: <b>Ctrl + Z</b> restores every line.</li>
+    </ul>
+    <p><b>Ctrl + E</b> exports every posted receipt line to a dated file in <code>%APPDATA%\Scanline\exports</code> and opens the folder. The columns are: posted date, PO, supplier, location, mode, SKU, product, variant, quantity, unit cost, unit retail, margin %, cost total and retail total. <b>Settings → Export for Power BI</b> writes the same extract to a stable file name, and <b>File → Export this purchase order</b> writes the open order whether or not it has been received.</p>
+    <p>In Power BI Desktop, use <b>Get data → Text/CSV</b> and point it at that file; because the name is stable, <b>Refresh</b> picks up new receipts. The Power BI service cannot read a file on your PC directly — put the export in OneDrive or SharePoint and use a gateway, or connect through an ODBC driver to <code>%APPDATA%\Scanline\scanline.db</code>. Scanline has no cloud connector and sends nothing to a server.</p>
+    <p>The ledger is SQLite, opened with the driver built into the app: <code>receipts</code> holds one row per delivery, <code>receipt_lines</code> one row per SKU with the cost, retail and margin at receipt. It survives upgrades and uninstalling the program files.</p>
 
     <h2 id="keys">Keyboard shortcuts</h2>
     <table>
@@ -135,6 +150,8 @@
       <tr><td><kbd>Esc</kbd></td><td>Abandon the edit and return to scanning</td></tr>
       <tr><td><kbd>Ctrl</kbd> + <kbd>Z</kbd></td><td>Undo the last change</td></tr>
       <tr><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td><td>Receive everything remaining</td></tr>
+      <tr><td><kbd>Ctrl</kbd> + <kbd>I</kbd></td><td>Import a CSV count sheet</td></tr>
+      <tr><td><kbd>Ctrl</kbd> + <kbd>E</kbd></td><td>Export every receipt to CSV</td></tr>
       <tr><td><kbd>/</kbd></td><td>Jump back to the scan field</td></tr>
       <tr><td><kbd>F1</kbd></td><td>Replay the tutorial</td></tr>
       <tr><td><kbd>F2</kbd></td><td>Open this documentation</td></tr>
@@ -156,9 +173,9 @@
     <p>Releases are produced by the workflow in <code>.github/workflows/release.yml</code>: push a tag such as <code>v0.9.1</code> and GitHub builds the installer and attaches it to the release.</p>
 
     <h2 id="privacy">Data and privacy</h2>
-    <p>Everything Scanline stores lives in your Windows user profile: settings in <code>%APPDATA%\Scanline\settings.json</code>, with the API token encrypted by the operating system. The app talks to two hosts only — your own Shopify domain, and <code>api.github.com</code> when checking for updates. There is no telemetry and no intermediary server.</p>
+    <p>Everything Scanline stores lives in your Windows user profile: settings in <code>%APPDATA%\Scanline\settings.json</code>, with the API token encrypted by the operating system, the receipt ledger in <code>%APPDATA%\Scanline\scanline.db</code>, and exports in <code>%APPDATA%\Scanline\exports</code>. The app talks to two hosts only — your own Shopify domain, and <code>api.github.com</code> when checking for updates. There is no telemetry and no intermediary server.</p>
 
-    <footer>Scanline 0.9.0 · Documentation generated for this build.</footer>
+    <footer>Scanline 0.9.1 · Documentation generated for this build.</footer>
   </main>
 </div>
 

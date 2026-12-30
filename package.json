@@ -1,14 +1,14 @@
 {
   "name": "scanline",
   "productName": "Scanline",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Receiving terminal for Shopify",
   "main": "main.js",
   "author": "Scanline",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "package:win": "electron-packager . Scanline --platform=win32 --arch=x64 --out=release --overwrite --icon=build/icon.ico --app-version=0.9.0 --prune=true",
+    "package:win": "electron-packager . Scanline --platform=win32 --arch=x64 --out=release --overwrite --icon=build/icon.ico --app-version=0.9.1 --prune=true",
     "installer": "makensis build/installer.nsi"
   },
   "devDependencies": {

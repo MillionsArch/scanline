@@ -94,6 +94,8 @@
     scanbar: $("scanbar"),
     flash: $("flash"),
     rows: $("rows"),
+    cols: $("cols"),
+    headRow: $("headRow"),
     log: $("log"),
     logCount: $("logCount"),
     sUnits: $("sUnits"),
@@ -207,6 +209,7 @@
     el.location.textContent = po.location;
     el.banner.classList.remove("on");
 
+    renderHead();
     renderRows();
     renderMenu();
     sync();
@@ -224,25 +227,80 @@
     }
   }
 
+  var COLUMNS = [
+    { key: "sku", label: "Supplier SKU", cls: "c-sku", width: 104 },
+    { key: "product", label: "Product", cls: "c-prod", width: null, fixed: true },
+    { key: "ordered", label: "Ordered", cls: "c-num", width: 68, num: true },
+    { key: "received", label: "Received", cls: "c-recv", width: 100, num: true, fixed: true },
+    { key: "onhand", label: "On hand", cls: "c-num c-ref", width: 68, num: true },
+    { key: "cost", label: "Cost", cls: "c-cost", width: 94, num: true },
+    { key: "retail", label: "Retail", cls: "c-retail", width: 94, num: true },
+    { key: "margin", label: "Margin", cls: "c-margin", width: 76, num: true },
+    { key: "channels", label: "Channels", cls: "c-ch", width: 104 }
+  ];
+  var ALL_COLUMNS = COLUMNS.map(function (c) { return c.key; });
+  var visible = ALL_COLUMNS.slice();
+
+  function visibleColumns() {
+    return COLUMNS.filter(function (c) { return c.fixed || visible.indexOf(c.key) >= 0; });
+  }
+
+  function setColumns(keys) {
+    if (!Array.isArray(keys) || !keys.length) { visible = ALL_COLUMNS.slice(); }
+    else { visible = keys.filter(function (k) { return ALL_COLUMNS.indexOf(k) >= 0; }); }
+    renderHead();
+    renderRows();
+    sync();
+  }
+
+  function getColumns() { return visible.slice(); }
+
+  function renderHead() {
+    var cols = visibleColumns();
+    el.cols.innerHTML = '<col style="width:26px">' + cols.map(function (c) {
+      return c.width ? '<col style="width:' + c.width + 'px">' : "<col>";
+    }).join("");
+    el.headRow.innerHTML = '<th scope="col"><span class="sr-only">Status</span></th>' + cols.map(function (c) {
+      return '<th scope="col" class="' + (c.num ? "num" : "") + '">' + c.label + "</th>";
+    }).join("");
+  }
+
+  function cellFor(key, l) {
+    switch (key) {
+      case "sku":
+        return '<td class="c-sku">' + l.sku + "</td>";
+      case "product":
+        return '<td class="c-prod"><span class="ptitle">' + l.title + "</span>" +
+          '<span class="pvar">' + l.variant + "</span></td>";
+      case "ordered":
+        return '<td class="c-num">' + l.ordered + "</td>";
+      case "received":
+        return '<td class="c-recv"><div class="recv-wrap">' +
+          '<input class="cell" data-f="received" inputmode="numeric" aria-label="Quantity received for ' + l.title + " " + l.variant + '" value="' + l.received + '">' +
+          '<span class="of">/ ' + l.ordered + "</span></div></td>";
+      case "onhand":
+        return '<td class="c-num c-ref">' + l.onHand + "</td>";
+      case "cost":
+        return '<td class="c-cost"><input class="cell cost" data-f="cost" inputmode="decimal" aria-label="Unit cost for ' + l.title + " " + l.variant + '" value="' + l.cost.toFixed(2) + '"></td>';
+      case "retail":
+        return '<td class="c-retail"><input class="cell" data-f="retail" inputmode="decimal" aria-label="Retail price for ' + l.title + " " + l.variant + '" value="' + l.retail.toFixed(2) + '"></td>';
+      case "margin":
+        return '<td class="c-margin"><span class="margin">\u2014</span></td>';
+      case "channels":
+        return '<td class="c-ch"><div class="chips">' + l.channels.map(function (c) {
+          return '<span class="chip on">' + (c === "Online" ? "WEB" : "POS") + "</span>";
+        }).join("") + "</div></td>";
+      default:
+        return "<td></td>";
+    }
+  }
+
   function renderRows() {
+    var cols = visibleColumns();
     el.rows.innerHTML = state.lines.map(function (l) {
-      var chips = l.channels.map(function (c) {
-        return '<span class="chip on">' + (c === "Online" ? "WEB" : "POS") + "</span>";
-      }).join("");
       return '<tr data-id="' + l.id + '">' +
         '<td class="c-status"><span class="dot"></span></td>' +
-        '<td class="c-sku">' + l.sku + "</td>" +
-        '<td class="c-prod"><span class="ptitle">' + l.title + "</span>" +
-          '<span class="pvar">' + l.variant + "</span></td>" +
-        '<td class="c-num">' + l.ordered + "</td>" +
-        '<td class="c-recv"><div class="recv-wrap">' +
-          '<input class="cell" data-f="received" inputmode="numeric" aria-label="Quantity received for ' + l.title + " " + l.variant + '" value="' + l.received + '">' +
-          '<span class="of">/ ' + l.ordered + "</span></div></td>" +
-        '<td class="c-num c-ref">' + l.onHand + "</td>" +
-        '<td class="c-cost"><input class="cell cost" data-f="cost" inputmode="decimal" aria-label="Unit cost for ' + l.title + " " + l.variant + '" value="' + l.cost.toFixed(2) + '"></td>' +
-        '<td class="c-retail"><input class="cell" data-f="retail" inputmode="decimal" aria-label="Retail price for ' + l.title + " " + l.variant + '" value="' + l.retail.toFixed(2) + '"></td>' +
-        '<td class="c-margin"><span class="margin">—</span></td>' +
-        '<td class="c-ch"><div class="chips">' + chips + "</div></td>" +
+        cols.map(function (c) { return cellFor(c.key, l); }).join("") +
         "</tr>";
     }).join("");
 
@@ -298,20 +356,28 @@
 
       var m = C.margin(l.cost, l.retail);
       var mEl = tr.querySelector(".margin");
-      mEl.textContent = m === null ? "—" : m.toFixed(1) + "%";
-      mEl.className = "margin " + C.marginBand(m);
+      var floor = Number(window.__scanlineMarginFloor) || 0;
+      var band = C.marginBand(m);
+      if (m !== null && floor > 0 && m < floor && band !== "bad") band = "bad";
+      if (mEl) {
+        mEl.textContent = m === null ? "—" : m.toFixed(1) + "%";
+        mEl.className = "margin " + band;
+        mEl.title = m !== null && floor > 0 && m < floor ? "Below your " + floor + "% margin floor" : "";
+      }
 
       var of = tr.querySelector(".of");
-      of.textContent = st === "over" ? "/ " + l.ordered + " over" : "/ " + l.ordered;
+      if (of) of.textContent = st === "over" ? "/ " + l.ordered + " over" : "/ " + l.ordered;
 
       var costInp = tr.querySelector('input[data-f="cost"]');
       var retailInp = tr.querySelector('input[data-f="retail"]');
-      if (document.activeElement !== costInp) costInp.value = l.cost.toFixed(2);
-      if (document.activeElement !== retailInp) retailInp.value = l.retail.toFixed(2);
+      if (costInp && document.activeElement !== costInp) costInp.value = l.cost.toFixed(2);
+      if (retailInp && document.activeElement !== retailInp) retailInp.value = l.retail.toFixed(2);
       var invalid = C.validateLine(l);
-      costInp.classList.toggle("invalid", invalid.errors.indexOf("cost") > -1);
-      retailInp.classList.toggle("invalid", invalid.errors.indexOf("below-cost") > -1 || invalid.errors.indexOf("retail") > -1);
-      retailInp.title = invalid.errors.indexOf("below-cost") > -1 ? "Retail is below cost" : "";
+      if (costInp) costInp.classList.toggle("invalid", invalid.errors.indexOf("cost") > -1);
+      if (retailInp) {
+        retailInp.classList.toggle("invalid", invalid.errors.indexOf("below-cost") > -1 || invalid.errors.indexOf("retail") > -1);
+        retailInp.title = invalid.errors.indexOf("below-cost") > -1 ? "Retail is below cost" : "";
+      }
 
       if (state.posted) {
         Array.prototype.forEach.call(tr.querySelectorAll("input"), function (i) { i.disabled = true; });
@@ -403,6 +469,16 @@
     if (state.posted) { toast("This receipt is already posted"); return; }
     var last = state.undo.pop();
     if (!last) { toast("Nothing to undo"); return; }
+    if (last.bulk) {
+      last.bulk.forEach(function (c) {
+        var line = lineById(c.id);
+        if (line) { line.received = c.before.received; line.cost = c.before.cost; line.retail = c.before.retail; }
+      });
+      sync();
+      toast("Undid the CSV import");
+      addLog("CSV", "import undone", "muted");
+      return;
+    }
     var l = lineById(last.id);
     if (!l) return;
     l[last.f] = last.before;
@@ -584,10 +660,17 @@
     if (p.overages) bits.push(p.overages + " over-received");
     el.postSub.textContent = bits.join(" · ");
 
-    el.postWarn.style.display = p.overages ? "flex" : "none";
+    var belowFloor = marginFloorWarnings();
+    var floor = Number(window.__scanlineMarginFloor) || 0;
+
+    el.postWarn.style.display = p.overages || belowFloor.length ? "flex" : "none";
     if (p.overages) {
       el.postWarn.textContent = p.overages + " line" + (p.overages === 1 ? " has" : "s have") +
         " more units than the PO called for. Shopify will accept the adjustment, but check the packing slip before posting.";
+    } else if (belowFloor.length) {
+      el.postWarn.textContent = belowFloor.length + " line" + (belowFloor.length === 1 ? " is" : "s are") +
+        " below your " + floor + "% margin floor (" + belowFloor.map(function (l) { return l.sku; }).join(", ") +
+        "). Posting will keep those prices — reprice before you post if that is not what you want.";
     }
 
     var api = ['<div class="cm">// queued against the current Admin GraphQL API</div>'];
@@ -621,7 +704,7 @@
     });
   }
 
-  function showSuccess(p, live, result) {
+  function showSuccess(p, live, result, ledgerLines) {
     el.postScrim.classList.remove("on");
     state.posted = true;
     state.postedAt = now();
@@ -644,6 +727,20 @@
 
     el.successScrim.classList.add("on");
     addLog("PO #" + state.poId, live ? "receipt posted to Shopify" : "demo receipt posted", "");
+
+    if (window.scanline && window.scanline.ledger && ledgerLines && ledgerLines.length) {
+      window.scanline.ledger.append({
+        postedAt: state.postedAt,
+        po: state.poId,
+        supplier: state.po.supplier,
+        location: state.po.location || window.__scanlineLocationName || "",
+        mode: live ? "live" : "demo",
+        lines: ledgerLines
+      }).then(function (res) {
+        if (res && res.ok) addLog("Ledger", res.count + " receipt" + (res.count === 1 ? "" : "s") + " stored", "");
+        else addLog("Ledger", (res && res.error) || "could not save the receipt", "bad");
+      }).catch(function () {});
+    }
     if (live && result) {
       if (result.adjusted) addLog("Shopify", result.adjusted + " inventory adjustments", "");
       if (result.variantsUpdated) addLog("Shopify", result.variantsUpdated + " variants updated", "");
@@ -655,6 +752,17 @@
   function confirmPost() {
     var p = C.postPreview(state.lines);
     var live = isLive();
+    var ledgerLines = state.lines.filter(function (l) { return l.received - (l.baseline || 0) > 0; })
+      .map(function (l) {
+        return {
+          sku: l.sku,
+          title: l.title,
+          variant: l.variant,
+          quantity: l.received - (l.baseline || 0),
+          cost: l.cost,
+          retail: l.retail
+        };
+      });
     var deltas = state.lines.filter(function (l) { return l.received - (l.baseline || 0) > 0; })
       .map(function (l) {
         return {
@@ -670,7 +778,7 @@
 
     if (!live) {
       commitModel();
-      showSuccess(p, false, null);
+      showSuccess(p, false, null, ledgerLines);
       return;
     }
 
@@ -699,12 +807,73 @@
         return;
       }
       commitModel();
-      showSuccess(p, true, res.result);
+      showSuccess(p, true, res.result, ledgerLines);
     }).catch(function (err) {
       el.postConfirm.disabled = false;
       el.postConfirm.textContent = label;
       el.postWarn.textContent = (err && err.message ? err.message : "Posting failed.") + " Your counts are still here.";
       el.postWarn.style.display = "flex";
+    });
+  }
+
+  /* ------------------------------------------------------------- csv data */
+
+  function importCsvText(text) {
+    var parsed = C.parseCsv(text);
+    var mapped = C.mapCounts(state.lines, parsed);
+    if (!mapped.ok) return { ok: false, error: mapped.error };
+
+    var changes = [];
+    mapped.updates.forEach(function (u) {
+      var l = lineById(u.id);
+      if (!l) return;
+      var before = { received: l.received, cost: l.cost, retail: l.retail };
+      l.received = u.quantity;
+      if (u.cost !== null && u.cost !== undefined) l.cost = u.cost;
+      if (u.retail !== null && u.retail !== undefined) l.retail = u.retail;
+      changes.push({ id: l.id, before: before, after: { received: l.received, cost: l.cost, retail: l.retail } });
+    });
+
+    if (!changes.length) {
+      return { ok: false, error: "None of the SKUs in that file are on this purchase order.", unmatched: mapped.unmatched };
+    }
+
+    pushUndo({ bulk: changes });
+    sync();
+    addLog("CSV", changes.length + " lines set, " + mapped.units + " units", "");
+    if (mapped.unmatched.length) addLog("CSV", mapped.unmatched.length + " SKUs not on this PO", "bad");
+    toast("Imported " + changes.length + " lines · " + mapped.units + " units");
+    announce("Imported " + changes.length + " lines from CSV");
+    return { ok: true, applied: changes.length, units: mapped.units, unmatched: mapped.unmatched };
+  }
+
+  function poRows() {
+    var cols = ["sku", "product", "variant", "ordered", "received", "backorder", "on_hand", "unit_cost", "unit_retail", "margin_pct", "channels"];
+    var rows = state.lines.map(function (l) {
+      var m = C.margin(l.cost, l.retail);
+      return {
+        sku: l.sku,
+        product: l.title,
+        variant: l.variant,
+        ordered: l.ordered,
+        received: l.received,
+        backorder: C.backorderOf(l),
+        on_hand: l.onHand,
+        unit_cost: l.cost,
+        unit_retail: l.retail,
+        margin_pct: m == null ? "" : C.round2(m),
+        channels: (l.channels || []).join(" ")
+      };
+    });
+    return { name: "scanline-po-" + state.poId + ".csv", columns: cols, rows: rows };
+  }
+
+  function marginFloorWarnings() {
+    var floor = Number(window.__scanlineMarginFloor) || 0;
+    if (!(floor > 0)) return [];
+    return state.lines.filter(function (l) {
+      var m = C.margin(l.cost, l.retail);
+      return m !== null && m < floor && l.received > (l.baseline || 0);
     });
   }
 
@@ -798,6 +967,13 @@
   /* ----------------------------------------------------------------- boot */
 
   window.Terminal = {
+    setColumns: setColumns,
+    getColumns: getColumns,
+    allColumns: ALL_COLUMNS.slice(),
+    columnMeta: COLUMNS.map(function (c) { return { key: c.key, label: c.label, fixed: !!c.fixed }; }),
+    importCsvText: importCsvText,
+    poRows: poRows,
+    marginFloorWarnings: marginFloorWarnings,
     loadPo: loadPo,
     getPo: function () { return state.po; },
     getLines: function () { return state.lines; },
@@ -813,7 +989,7 @@
     receiveAll: receiveAll,
     openPost: openPost,
     handleScan: handleScan,
-    version: "0.9.0"
+    version: "0.9.1"
   };
 
   loadPo(1042);

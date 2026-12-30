@@ -34,6 +34,16 @@ Receiving is seasonal and episodic. A subscription for a tool used three hours a
 
 A monthly option at $19 should exist at checkout for buyers who refuse a one-time charge, but it should not be the default. The one-time price is the argument against "we will just use the free Shopify screen": $149 is less than two hours of a bookkeeper's time, and the app saves that in the first delivery.
 
+The 0.9.1 data release is what makes the price defensible against a free screen and against a $99 spreadsheet:
+
+- **A receipt ledger Shopify does not keep.** Shopify stores one cost per variant — the last price paid. Scanline keeps a dated row for every delivery with cost, retail and margin at the time of receipt, so a merchant can answer "what did this actually cost in March" after the supplier has repriced twice. That is a bookkeeping and pricing asset, not a UI convenience.
+- **Count sheets without retyping.** Suppliers send CSV count sheets and staff count on paper. Importing one sets the whole order in a keystroke, reports SKUs that do not match, and undoes as one step. On a 200-unit delivery this alone is 20–40 minutes.
+- **An export path, not a data silo.** Every receipt line leaves as CSV or SQLite for Power BI, Excel or an accountant, with a stable file for refresh. Most receiving tools trap this data in their own reports.
+- **A margin floor at the dock.** The app names the lines that would land below the store's floor before the receipt is written, which is the moment a buyer can still refuse or reprice the shipment.
+- **A table that fits the station.** Hiding cost, retail or channels is the difference between a 1280-pixel receiving PC showing what the clerk needs and a horizontal scroll bar.
+
+Put together: one avoided repricing mistake or one skipped count-sheet retype pays for the licence. The comparison is not "free Shopify screen versus $149 app"; it is "an hour of a bookkeeper plus a data dead end versus a tool that costs less than two hours of that bookkeeper and keeps the history."
+
 At $149 through Paddle, the merchant of record takes 5% plus 50 cents, leaving about $141. Stripe at 2.9% plus 30 cents leaves about $144, but the seller then owns sales-tax registration and filing. Paddle is the better first choice for a one-person company selling into unknown states; revisit when volume justifies the 2% difference. Lemon Squeezy is not an option: it closed new sign-ups on 16 November 2026 and stops processing on 31 March 2027.
 
 ## Where it sells
@@ -60,7 +70,7 @@ Code-signing is the highest-value purchase before launch. An OV certificate cost
 
 The largest technical risk is schema drift. Purchase orders are new in the API and Shopify has been extending the type through 2026; a renamed field breaks the import. The mitigation is already in the code — defensive parsing and a clear error in the post dialog rather than a silent failure — plus a fast patch cadence and a documented verification step on first connection.
 
-The largest commercial risk is Shopify improving native receiving. If it does, the defence is speed and the ledger: a scanner-first screen, weighted-average cost history, and a price low enough that switching back is not worth the argument. The second commercial risk is distribution friction: desktop software has to be downloaded, installed and trusted, which is why signing and a portable build matter more than another feature.
+The largest commercial risk is Shopify improving native receiving. If it does, the defence is speed and the ledger: a scanner-first screen, a dated cost history, and a price low enough that switching back is not worth the argument. The second commercial risk is distribution friction: desktop software has to be downloaded, installed and trusted, which is why signing and a portable build matter more than another feature.
 
 Support load is the third. Every merchant's scanner behaves slightly differently and every store's SKUs are messy. The tutorial, the in-app documentation and the diagnostic messages are the support strategy; they need to stay ahead of the inbox.
 

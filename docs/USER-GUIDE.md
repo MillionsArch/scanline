@@ -12,7 +12,7 @@ You also need a Shopify store on a plan that allows custom apps, and permission 
 
 ## Install
 
-Run `Scanline-Setup-0.9.0.exe` and follow the wizard. Setup installs to `C:\Program Files\Scanline`, adds a desktop shortcut and a Start Menu entry, and registers an uninstaller under Apps & features. Administrator rights are required because the app installs to Program Files for all users.
+Run `Scanline-Setup-0.9.1.exe` and follow the wizard. Setup installs to `C:\Program Files\Scanline`, adds a desktop shortcut and a Start Menu entry, and registers an uninstaller under Apps & features. Administrator rights are required because the app installs to Program Files for all users.
 
 Windows SmartScreen may show "Windows protected your PC" because the installer is not yet code-signed. Choose **More info → Run anyway**. Code signing is planned; until then this warning is expected.
 
@@ -59,6 +59,32 @@ Margin is `(retail − cost) ÷ retail`. Green is 50% or better, amber is 30–4
 
 Shopify stores one cost per variant — the last price paid — which distorts margin when a supplier changes price between deliveries. Scanline keeps its own dated receipts so the cost you posted on each delivery is still there later.
 
+## Count sheets: import a CSV
+
+If your supplier sends a count sheet, or you counted on paper and typed it into Excel, you do not have to key the numbers in again. Press **Ctrl + I** (or **Settings → Import counts**) and choose a `.csv` file. Scanline matches each row to the open purchase order by SKU and sets the received quantity to the number in the file.
+
+The file needs a header row with a SKU column and a quantity column. Common names are recognised: `SKU`, `Supplier SKU`, `Item Code`, `Code`, `Barcode` or `UPC` for the item, and `Qty`, `Quantity`, `Count`, `Received` or `Units` for the number. Optional `Cost`, `Unit Cost` or `Buy Price` and `Retail`, `Price`, `MSRP` or `Sell Price` columns update the prices on those lines. Commas, semicolons and tabs all work, and quoted fields are handled.
+
+Quantities in the file are absolute, not increments: a row that says 12 sets the line to 12, whether it was at 0 or 4 before. Duplicate SKUs in one file are summed. Rows that do not match a line on the order are listed after the import and left alone, so a substituted item does not silently disappear. The whole import is one undo step: **Ctrl + Z** puts every line back the way it was.
+
+## Choose your columns
+
+Not every receiving station needs every field. Open **Settings → Columns** and clear anything you do not want to see: supplier SKU, ordered, on hand, cost, retail, margin or channels. Product and Received always stay visible because the screen is unusable without them. Your choice is saved and restored on the next launch, and it applies immediately — the table re-flows to the space it has.
+
+## Margin floor
+
+Set **Settings → Margin floor** to the lowest margin you are willing to accept on a delivery (30% by default). Lines below the floor are flagged in red in the table, and the post review adds a warning that names them before anything is written to Shopify. It is a warning, not a block: a clearance delivery can still be posted deliberately.
+
+## Export, Excel and Power BI
+
+Every posted receipt is written to a local SQLite database, and the same rows can be exported as a flat CSV.
+
+- **Ctrl + E**, or **Settings → Export receipts**, writes every receipt line to a dated file in `%APPDATA%\Scanline\exports` and opens the folder. One row per received line: posted date, PO, supplier, location, mode, SKU, product, variant, quantity, unit cost, unit retail, margin %, cost total and retail total.
+- **File → Export this purchase order** writes the open order, received or not, with ordered, received, backorder, on hand and margin.
+- **Settings → Export for Power BI** writes the same receipt extract to a stable file name that you can point a report at.
+
+In Power BI Desktop, choose **Get data → Text/CSV**, pick that file, and set the column types. Because the file name is stable, **Refresh** picks up new receipts. Scheduled refresh in the Power BI service cannot read a file on your PC directly: either keep the export in a OneDrive or SharePoint folder and use the Power BI gateway, or connect Power BI to the SQLite file with an ODBC driver. Scanline does not ship a cloud connector and does not send your data anywhere.
+
 ## Keyboard
 
 | Key | What it does |
@@ -70,6 +96,8 @@ Shopify stores one cost per variant — the last price paid — which distorts m
 | **Esc** | Abandon the edit and return to scanning |
 | **Ctrl + Z** | Undo the last change |
 | **Ctrl + Enter** | Receive everything remaining on the order |
+| **Ctrl + I** | Import a CSV count sheet |
+| **Ctrl + E** | Export every receipt to CSV |
 | **/** | Jump back to the scan field |
 | **F1** | Replay the tutorial |
 | **F2** | Open the documentation window |
@@ -95,7 +123,9 @@ Updates are published as GitHub Releases by the workflow in the repository. If t
 
 ## Your data
 
-Settings live in `%APPDATA%\Scanline\settings.json`. The API token in that file is encrypted with Windows DPAPI through Electron `safeStorage`, so copying the file to another machine will not expose a usable token. The receipt ledger is kept alongside it.
+Settings live in `%APPDATA%\Scanline\settings.json`. The API token in that file is encrypted with Windows DPAPI through Electron `safeStorage`, so copying the file to another machine will not expose a usable token.
+
+The receipt ledger is a SQLite database at `%APPDATA%\Scanline\scanline.db`. It holds two tables: `receipts` (one row per posted delivery) and `receipt_lines` (one row per SKU received, with the cost, retail and margin at the time of receipt). It survives upgrades and uninstalls of the program files. Exports are written to `%APPDATA%\Scanline\exports`. You can open the database with any SQLite browser, or point Power BI at it with an ODBC driver.
 
 Scanline contacts two hosts: your own Shopify domain, and `api.github.com` when checking for updates. There is no telemetry, no analytics and no intermediary server. Uninstalling removes the program files and shortcuts; delete the `%APPDATA%\Scanline` folder if you also want the settings and ledger gone.
 

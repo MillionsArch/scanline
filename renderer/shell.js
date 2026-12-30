@@ -21,11 +21,11 @@
       run: function () { return Promise.resolve({ ok: true }); },
       onProgress: function () {}
     },
-    app: { version: function () { return Promise.resolve("0.9.0"); }, openExternal: function () { return Promise.resolve(); }, openDocs: function () { return Promise.resolve(); } },
+    app: { version: function () { return Promise.resolve("0.9.1"); }, openExternal: function () { return Promise.resolve(); }, openDocs: function () { return Promise.resolve(); } },
     on: function () {}
   };
 
-  var state = { settings: null, version: "0.9.0", update: null, step: 0, tutOpen: false };
+  var state = { settings: null, version: "0.9.1", update: null, step: 0, tutOpen: false };
 
   /* ------------------------------------------------------------- tutorial */
 
@@ -196,6 +196,11 @@
   function applyMode(settings) {
     var live = settings && settings.demoMode === false;
     window.__scanlineLocation = (settings && settings.locationId) || "";
+    window.__scanlineLocationName = (settings && settings.locationName) || "";
+    window.__scanlineMarginFloor = settings && settings.marginFloor != null ? Number(settings.marginFloor) : 30;
+    if (window.Terminal && window.Terminal.setColumns) {
+      window.Terminal.setColumns(settings && settings.columns ? settings.columns : null);
+    }
     document.body.setAttribute("data-mode", live ? "live" : "demo");
     $("connText").textContent = live ? (settings.shopDomain || "Connected") : "Demo data";
     $("connBtn").title = live
@@ -226,6 +231,9 @@
     $("setToken").value = "";
     $("setToken").placeholder = s.hasToken ? "Saved — leave blank to keep it" : "shpat_…";
     $("setDemo").checked = s.demoMode !== false;
+    $("setFloor").value = s.marginFloor == null ? 30 : s.marginFloor;
+    renderColumnChecks(s.columns);
+    loadLedgerSummary();
     $("appVersion").textContent = state.version;
     $("updateStatus").textContent = "";
     if (s.locationId) {
@@ -240,11 +248,90 @@
 
   function closeSettings() { $("settingsScrim").classList.remove("on"); }
 
+  function renderColumnChecks(selected) {
+    var meta = (window.Terminal && window.Terminal.columnMeta) || [];
+    var chosen = Array.isArray(selected) && selected.length
+      ? selected
+      : meta.filter(function (c) { return !c.fixed; }).map(function (c) { return c.key; });
+    $("columnChecks").innerHTML = meta.map(function (c) {
+      if (c.fixed) return '<label class="locked"><input type="checkbox" checked disabled> ' + c.label + "</label>";
+      var on = chosen.indexOf(c.key) > -1;
+      return '<label><input type="checkbox" data-col="' + c.key + '"' + (on ? " checked" : "") + "> " + c.label + "</label>";
+    }).join("");
+  }
+
+  function selectedColumns() {
+    var boxes = $("columnChecks").querySelectorAll("input[data-col]");
+    var out = [];
+    Array.prototype.forEach.call(boxes, function (b) { if (b.checked) out.push(b.getAttribute("data-col")); });
+    return out;
+  }
+
+  function money(n) {
+    return "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  async function loadLedgerSummary() {
+    var res = await api.ledger.summary();
+    var target = $("ledgerSummary");
+    if (!res || !res.ok) { target.textContent = "The receipt database could not be read."; return; }
+    var t = res.summary.totals;
+    target.textContent = t.receipts
+      ? t.receipts + " receipt" + (t.receipts === 1 ? "" : "s") + " · " + t.units + " units · " +
+        money(t.cost) + " cost · " + (t.margin == null ? "—" : t.margin.toFixed(1) + "% margin")
+      : "No receipts stored yet. Post a receipt and it lands here.";
+  }
+
+  function dataStatus(text, kind) {
+    var target = $("dataStatus");
+    target.textContent = text || "";
+    target.className = "update-status" + (kind ? " " + kind : "");
+  }
+
+  async function exportReceipts() {
+    dataStatus("Preparing export…");
+    var res = await api.ledger.exportCsv();
+    if (!res.ok) { dataStatus(res.canceled ? "" : (res.error || "Export failed.")); return; }
+    dataStatus("Exported " + res.rows + " rows to " + res.path);
+  }
+
+  async function exportPowerBi() {
+    dataStatus("Writing the Power BI file…");
+    var res = await api.ledger.exportPowerBi();
+    if (!res.ok) { dataStatus(res.error || "Export failed."); return; }
+    dataStatus("Wrote " + res.rows + " rows to " + res.path);
+  }
+
+  async function importCounts() {
+    var picked = await api.files.importCsv();
+    if (!picked.ok) {
+      if (!picked.canceled) dataStatus(picked.error || "Could not read that file.");
+      return;
+    }
+    var res = window.Terminal.importCsvText(picked.text);
+    if (!res.ok) {
+      dataStatus(res.error + (res.unmatched && res.unmatched.length ? " (" + res.unmatched.length + " unmatched)" : ""));
+      return;
+    }
+    dataStatus("Imported " + res.applied + " lines from " + picked.name + " · " + res.units + " units" +
+      (res.unmatched.length ? " · " + res.unmatched.length + " SKUs not on this PO" : ""));
+  }
+
+  async function exportPo() {
+    var data = window.Terminal.poRows();
+    var csv = window.ScanlineCore.toCsv(data.columns, data.rows);
+    var res = await api.files.saveCsv({ name: data.name, content: csv });
+    if (!res.ok) { if (!res.canceled) dataStatus(res.error || "Export failed."); return; }
+    dataStatus("Exported the purchase order to " + res.path);
+  }
+
   async function saveSettings(silent) {
     var patch = {
       shopDomain: $("setDomain").value.trim(),
       demoMode: $("setDemo").checked,
       locationId: $("setLocation").value,
+      columns: selectedColumns(),
+      marginFloor: Number($("setFloor").value) || 0,
       locationName: $("setLocation").selectedOptions[0] ? $("setLocation").selectedOptions[0].textContent : ""
     };
     var token = $("setToken").value.trim();
@@ -253,6 +340,7 @@
     var s = await api.settings.save(patch);
     state.settings = s;
     applyMode(s);
+    if (window.Terminal && window.Terminal.setColumns) window.Terminal.setColumns(s.columns);
     if (!silent) closeSettings();
     return s;
   }
@@ -289,6 +377,10 @@
     if (s.demoMode === false) loadLiveData();
   });
   $("testConn").addEventListener("click", testConnection);
+  $("exportReceipts").addEventListener("click", exportReceipts);
+  $("exportPowerBi").addEventListener("click", exportPowerBi);
+  $("importCounts").addEventListener("click", importCounts);
+  $("openData").addEventListener("click", function () { api.ledger.reveal(); });
 
   /* -------------------------------------------------------------- updates */
 
@@ -350,6 +442,9 @@
   api.on("ui:help", openHelp);
   api.on("ui:settings", openSettings);
   api.on("ui:checkUpdates", function () { openSettings(); checkUpdates(true); });
+  api.on("ui:import", function () { importCounts(); });
+  api.on("ui:export", function () { exportReceipts(); });
+  api.on("ui:exportPo", function () { exportPo(); });
 
   Array.prototype.forEach.call(document.querySelectorAll(".scrim"), function (s) {
     s.addEventListener("click", function (e) { if (e.target === s) s.classList.remove("on"); });
