@@ -61,7 +61,7 @@
     <a href="#pricing">Cost, price and margin</a>
     <a href="#partial">Partial and over receipts</a>
     <a href="#posting">What posting writes</a>
-    <a href="#data">Count sheets, exports and Power BI</a>
+    <a href="#data">Count sheets and exports</a>
     <a href="#keys">Keyboard shortcuts</a>
     <div class="group">Care and feeding</div>
     <a href="#trouble">Troubleshooting</a>
@@ -138,7 +138,7 @@
       <li>The whole import is one undo step: <b>Ctrl + Z</b> restores every line.</li>
     </ul>
     <p><b>Ctrl + E</b> exports every posted receipt line to a dated file in <code>%APPDATA%\Scanline\exports</code> and opens the folder. The columns are: posted date, PO, supplier, location, mode, SKU, product, variant, quantity, unit cost, unit retail, margin %, cost total and retail total. <b>Settings → Export for Power BI</b> writes the same extract to a stable file name, and <b>File → Export this purchase order</b> writes the open order whether or not it has been received.</p>
-    <p>In Power BI Desktop, use <b>Get data → Text/CSV</b> and point it at that file; because the name is stable, <b>Refresh</b> picks up new receipts. The Power BI service cannot read a file on your PC directly — put the export in OneDrive or SharePoint and use a gateway, or connect through an ODBC driver to <code>%APPDATA%\Scanline\scanline.db</code>. Scanline has no cloud connector and sends nothing to a server.</p>
+    <p>In Power BI Desktop, use <b>Get data → Text/CSV</b> and point it at the Power BI export; because that file name is stable, <b>Refresh</b> picks up new receipts. The Power BI service cannot read a file on your PC directly — put the export in OneDrive or SharePoint and use a gateway, or connect through an ODBC driver to <code>%APPDATA%\Scanline\scanline.db</code>. Scanline has no cloud connector and sends nothing to a server.</p>
     <p>The ledger is SQLite, opened with the driver built into the app: <code>receipts</code> holds one row per delivery, <code>receipt_lines</code> one row per SKU with the cost, retail and margin at receipt. It survives upgrades and uninstalling the program files.</p>
 
     <h2 id="keys">Keyboard shortcuts</h2>
@@ -160,7 +160,7 @@
 
     <h2 id="trouble">Troubleshooting</h2>
     <h3>“Shopify rejected the access token”</h3>
-    <p>The token is wrong, revoked, or missing a scope. Re-check the Admin API access token in Shopify admin and confirm the four scopes above.</p>
+    <p>The token is wrong, revoked, or missing a scope. Re-check the Admin API access token in Shopify admin and confirm the five scopes above.</p>
     <h3>“No store found at …”</h3>
     <p>Use the <code>myshopify.com</code> domain, not a custom domain. It appears under Settings → Domains in Shopify admin.</p>
     <h3>Quantities posted but prices did not</h3>

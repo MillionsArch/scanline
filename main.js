@@ -203,7 +203,7 @@ function buildMenu() {
         { label: "Settings…", accelerator: "CmdOrCtrl+,", click: () => send("ui:settings") },
         { type: "separator" },
         { label: "Import counts from CSV…", accelerator: "CmdOrCtrl+I", click: () => send("ui:import") },
-        { label: "Export receipts to CSV…", accelerator: "CmdOrCtrl+E", click: () => send("ui:export") },
+        { label: "Export receipts to CSV", accelerator: "CmdOrCtrl+E", click: () => send("ui:export") },
         { label: "Export this purchase order…", click: () => send("ui:exportPo") },
         { label: "Open data folder", click: () => shell.openPath(app.getPath("userData")) },
         { type: "separator" },
