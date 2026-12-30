@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
+<title>Scanline</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-mode="demo">
+
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <img class="mark" src="logo-mark.png" alt="" aria-hidden="true">
+      <span class="name">Scanline</span>
+      <span class="tag">Receiving terminal</span>
+    </div>
+
+    <div class="po-wrap">
+      <button class="po-picker" id="poPicker" aria-expanded="false" aria-haspopup="menu">
+        <span class="po-label">PO</span>
+        <span class="po-num" id="poNum">#1042</span>
+        <span class="po-supplier" id="poSupplier">Summit Distribution</span>
+        <span class="chev" aria-hidden="true">▾</span>
+      </button>
+      <div class="po-menu" id="poMenu" role="menu" aria-label="Open purchase orders"></div>
+    </div>
+
+    <div class="topbar-right">
+      <button class="conn" id="connBtn" title="Connection settings">
+        <span class="conn-dot" id="connDot"></span><span id="connText">Demo data</span>
+      </button>
+      <span class="loc-chip" id="location">Queen St. · Retail floor</span>
+      <span class="progress" id="progress"><b>2</b> of 12 lines complete · <b>84</b> of 396 units</span>
+      <button class="icon-btn" id="helpBtn" title="Help (F1)" aria-label="Help">?</button>
+      <button class="icon-btn" id="settingsBtn" title="Settings (Ctrl+,)" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <section class="scanbar" id="scanbar">
+    <div class="scan-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 8v8M11 8v8M14 8v8M17 8v8"/></svg>
+    </div>
+    <label class="sr-only" for="scan">Scan or type a supplier SKU</label>
+    <input id="scan" placeholder="Scan a barcode or type a supplier SKU, then press Enter" autocomplete="off" spellcheck="false" autofocus>
+    <span class="scan-hint">try NV-1007</span>
+    <div class="flash" id="flash" role="status" aria-live="polite"></div>
+  </section>
+
+  <div class="banner" id="banner">
+    <span class="banner-dot" aria-hidden="true"></span>
+    <span id="bannerText"></span>
+    <button id="bannerReopen" type="button">Reopen this PO</button>
+  </div>
+
+  <main class="body">
+    <div class="tablewrap">
+      <table>
+        <colgroup>
+          <col style="width:26px"><col style="width:104px"><col><col style="width:68px">
+          <col style="width:100px"><col style="width:68px"><col style="width:94px"><col style="width:94px">
+          <col style="width:76px"><col style="width:104px">
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col"><span class="sr-only">Status</span></th>
+            <th scope="col">Supplier SKU</th>
+            <th scope="col">Product</th>
+            <th scope="col" class="num">Ordered</th>
+            <th scope="col" class="num">Received</th>
+            <th scope="col" class="num c-ref">On hand</th>
+            <th scope="col" class="num">Cost</th>
+            <th scope="col" class="num">Retail</th>
+            <th scope="col" class="num">Margin</th>
+            <th scope="col">Channels</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <aside class="activity" aria-label="Activity">
+      <h2>Activity <span class="count" id="logCount">0</span></h2>
+      <ol id="log"></ol>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <div class="stats">
+      <div class="stat"><span class="k">Units received</span><span class="v" id="sUnits">0</span></div>
+      <div class="stat"><span class="k">Cost value</span><span class="v" id="sCost">$0.00</span></div>
+      <div class="stat"><span class="k">Retail value</span><span class="v" id="sRetail">$0.00</span></div>
+      <div class="stat"><span class="k">Blended margin</span><span class="v" id="sMargin">—</span></div>
+    </div>
+    <div class="keys" aria-hidden="true">
+      <span><kbd>↑↓</kbd> rows</span>
+      <span><kbd>Tab</kbd> fields</span>
+      <span><kbd>Enter</kbd> commit</span>
+      <span><kbd>Ctrl Z</kbd> undo</span>
+    </div>
+    <button id="post" class="btn-primary" disabled>Post receipt</button>
+  </footer>
+</div>
+
+<!-- update notice -->
+<div class="update-bar" id="updateBar">
+  <span class="update-dot"></span>
+  <span id="updateText">A new version is available.</span>
+  <div class="update-actions">
+    <button id="updateAction" class="update-btn">Download</button>
+    <button id="updateDismiss" class="update-close" aria-label="Dismiss">×</button>
+  </div>
+</div>
+
+<!-- help panel -->
+<aside class="panel" id="helpPanel" aria-hidden="true">
+  <header class="panel-head">
+    <h2>Help</h2>
+    <button class="panel-close" id="helpPanelClose" aria-label="Close help">×</button>
+  </header>
+  <div class="panel-body">
+    <section>
+      <h3>Getting started</h3>
+      <ol class="steps">
+        <li>Pick the purchase order you are receiving from the list at the top.</li>
+        <li>Scan each item. The matching line increments and stays in view.</li>
+        <li>Set the retail price as you go — margin updates on the same row.</li>
+        <li>Press <b>Post receipt</b> to write quantities, cost and price to Shopify.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h3>Keyboard</h3>
+      <div class="help-list">
+        <kbd>scan / type</kbd><span>Adds a unit to the matching line</span>
+        <kbd>↑ ↓</kbd><span>Move between lines</span>
+        <kbd>Tab</kbd><span>Move across quantity, cost and retail</span>
+        <kbd>Enter</kbd><span>Commit the field and move down</span>
+        <kbd>Esc</kbd><span>Abandon the edit, return to scanning</span>
+        <kbd>Ctrl + Z</kbd><span>Undo the last change</span>
+        <kbd>Ctrl + Enter</kbd><span>Receive everything remaining</span>
+        <kbd>F1</kbd><span>Replay the tutorial</span>
+      </div>
+    </section>
+
+    <section>
+      <h3>Troubleshooting</h3>
+      <dl class="faq">
+        <dt>A scan says “not on PO”.</dt>
+        <dd>The SKU is not on this purchase order, or the supplier SKU differs from your product SKU. Check the line list, then scan the barcode instead.</dd>
+        <dt>Margin looks wrong.</dt>
+        <dd>Margin is calculated from the cost and retail on the row. Editing either recalculates it immediately; the posted receipt writes both back to Shopify.</dd>
+        <dt>Quantities did not change in Shopify.</dt>
+        <dd>Open Settings and confirm the store is connected and a location is selected, then post the receipt again.</dd>
+      </dl>
+    </section>
+
+    <div class="panel-actions">
+      <button class="btn-ghost" id="openDocs">Full documentation</button>
+      <button class="btn-ghost" id="replayTutorial">Replay tutorial</button>
+    </div>
+  </div>
+</aside>
+
+<!-- settings -->
+<div class="scrim" id="settingsScrim" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="card">
+    <h3 id="settingsTitle">Settings</h3>
+    <p class="sub">Connect a store to post real receipts, or stay in demo mode to explore.</p>
+
+    <label class="field">
+      <span>Shop domain</span>
+      <input id="setDomain" placeholder="your-store.myshopify.com" autocomplete="off" spellcheck="false">
+    </label>
+
+    <label class="field">
+      <span>Admin API token</span>
+      <input id="setToken" type="password" placeholder="shpat_…" autocomplete="off">
+      <em id="tokenNote">Stored encrypted on this computer. Create a custom app in Shopify admin with read/write access to products and inventory.</em>
+    </label>
+
+    <label class="field">
+      <span>Location</span>
+      <select id="setLocation"><option value="">Select a location after testing the connection</option></select>
+    </label>
+
+    <label class="check">
+      <input type="checkbox" id="setDemo">
+      <span>Use demo data (no store connection needed)</span>
+    </label>
+
+    <div class="test-row">
+      <button class="btn-ghost" id="testConn">Test connection</button>
+      <span id="connStatus" class="conn-status"></span>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="about-row">
+      <span>Scanline <b id="appVersion">0.9.0</b></span>
+      <button class="btn-ghost" id="checkUpdates">Check for updates</button>
+    </div>
+    <div id="updateStatus" class="update-status"></div>
+
+    <div class="row-actions" style="margin-top:18px">
+      <button class="btn-ghost" id="settingsCancel">Cancel</button>
+      <button class="btn-primary" id="settingsSave">Save settings</button>
+    </div>
+  </div>
+</div>
+
+<!-- post receipt review -->
+<div class="scrim" id="postScrim" role="dialog" aria-modal="true" aria-labelledby="postTitle">
+  <div class="card">
+    <h3 id="postTitle">Post receipt</h3>
+    <p class="sub" id="postSub">Writes quantities, cost and price back to Shopify in one pass.</p>
+    <div class="warn-note" id="postWarn" style="display:none"></div>
+    <table>
+      <thead><tr><th>Line</th><th class="num">Units</th><th class="num">Cost</th><th class="num">Retail</th><th class="num">Margin</th></tr></thead>
+      <tbody id="postRows"></tbody>
+    </table>
+    <div class="api" id="apiBlock"></div>
+    <div class="row-actions">
+      <button class="btn-ghost" id="postCancel" type="button">Keep receiving</button>
+      <button class="btn-primary" id="postConfirm" type="button">Confirm &amp; write to Shopify</button>
+    </div>
+  </div>
+</div>
+
+<!-- receipt posted -->
+<div class="scrim" id="successScrim" role="dialog" aria-modal="true" aria-labelledby="successTitle">
+  <div class="card">
+    <div class="success">
+      <div class="ring"><svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg></div>
+      <h3 id="successTitle">Receipt posted</h3>
+      <p id="successSub"></p>
+      <div class="mini">
+        <div><span class="k">Units</span><span class="v" id="successUnits">0</span></div>
+        <div><span class="k">Cost value</span><span class="v" id="successValue">$0.00</span></div>
+      </div>
+      <div class="row-actions" style="justify-content:center">
+        <button class="btn-ghost" id="successOpen" type="button">View receipt</button>
+        <button class="btn-ghost" id="successClose" type="button">Done</button>
+        <button class="btn-primary" id="successNext" type="button">Receive next PO</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- tutorial -->
+<div class="tutorial" id="tutorial" aria-hidden="true">
+  <div class="spot" id="spot"></div>
+  <div class="coach" id="coach" role="dialog" aria-live="polite">
+    <div class="coach-top">
+      <span class="coach-step" id="coachStep">1 of 7</span>
+      <button class="coach-x" id="coachSkip" aria-label="Skip tutorial">×</button>
+    </div>
+    <h4 id="coachTitle">Welcome to Scanline</h4>
+    <p id="coachBody">This is the receiving screen. A purchase order, its lines, and everything you need to check stock in — on one page.</p>
+    <div class="coach-actions">
+      <button class="btn-ghost" id="coachBack">Back</button>
+      <button class="btn-primary" id="coachNext">Next</button>
+    </div>
+    <div class="dots" id="coachDots"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="sr-only" id="live" aria-live="polite"></div>
+
+<script src="core.js"></script>
+<script src="terminal.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>
